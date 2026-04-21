@@ -1,5 +1,6 @@
 package su.nightexpress.quests.reward;
 
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import su.nightexpress.nightcore.config.ConfigValue;
@@ -7,9 +8,10 @@ import su.nightexpress.nightcore.config.FileConfig;
 import su.nightexpress.nightcore.config.Writeable;
 import su.nightexpress.nightcore.util.LowerCase;
 import su.nightexpress.nightcore.util.NumberUtil;
-import su.nightexpress.nightcore.util.Players;
+import su.nightexpress.nightcore.util.Placeholders;
 import su.nightexpress.nightcore.util.placeholder.Replacer;
 import su.nightexpress.quests.QuestsPlaceholders;
+import su.nightexpress.quests.QuestsPlugin;
 
 import java.util.*;
 import java.util.function.Function;
@@ -69,8 +71,23 @@ public class Reward implements Writeable {
         return this.variableReplacer(units, level, scale, NumberUtil::format).apply(this.name);
     }
 
-    public void runCommands(@NotNull Player player, int units, int level, double scale) {
-        Players.dispatchCommands(player, this.variableReplacer(units, level, scale, String::valueOf).apply(this.commands));
+    public void runCommands(@NotNull QuestsPlugin plugin, @NotNull Player player, int units, int level, double scale) {
+        this.variableReplacer(units, level, scale, String::valueOf).apply(this.commands).forEach(command -> {
+            plugin.getFoliaScheduler().runEntity(player, () -> this.dispatchCommand(plugin, player, command));
+        });
+    }
+
+    private void dispatchCommand(@NotNull QuestsPlugin plugin, @NotNull Player player, @NotNull String command) {
+        boolean asPlayer = command.startsWith("player:");
+        String rawCommand = asPlayer ? command.substring("player:".length()) : command;
+        String parsedCommand = Placeholders.forPlayerWithPAPI(player).apply(rawCommand).trim();
+
+        if (asPlayer) {
+            Bukkit.dispatchCommand(player, parsedCommand);
+            return;
+        }
+
+        plugin.getFoliaScheduler().runGlobal(() -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), parsedCommand));
     }
 
     public record Variable(double base, double unitBonus, double[] levelBonus) implements Writeable {

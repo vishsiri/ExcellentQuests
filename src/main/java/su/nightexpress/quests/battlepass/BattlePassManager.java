@@ -1,5 +1,6 @@
 package su.nightexpress.quests.battlepass;
 
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
@@ -47,6 +48,7 @@ public class BattlePassManager extends AbstractManager<QuestsPlugin> {
     private boolean seasonsLoaded;
 
     private BattlePassMenu battlePassMenu;
+    private ScheduledTask seasonTask;
 
     public BattlePassManager(@NotNull QuestsPlugin plugin) {
         super(plugin);
@@ -68,7 +70,7 @@ public class BattlePassManager extends AbstractManager<QuestsPlugin> {
 
         this.addListener(new BattlePassListener(this.plugin, this));
 
-        this.addTask(this::tickSeasons, 1);
+        this.seasonTask = this.plugin.getFoliaScheduler().runGlobalTimer(this::tickSeasons, 20L, 20L);
     }
 
     @Override
@@ -76,6 +78,10 @@ public class BattlePassManager extends AbstractManager<QuestsPlugin> {
         this.seasonsLoaded = false;
         this.seasonMap.clear();
         this.levelsMap.clear();
+        if (this.seasonTask != null) {
+            this.plugin.getFoliaScheduler().cancel(this.seasonTask);
+            this.seasonTask = null;
+        }
 
         BattlePassCommands.shutdown();
     }
@@ -138,10 +144,10 @@ public class BattlePassManager extends AbstractManager<QuestsPlugin> {
                 BattlePassSeasonFinishEvent event = new BattlePassSeasonFinishEvent(this.season);
                 this.plugin.getPluginManager().callEvent(event);
 
-                Lang.BATTLE_PASS_SEASON_FINISHED.message().broadcast(replacer -> replacer.replace(this.season.replacePlaceholders()));
+                this.broadcastSeasonFinished(this.season);
                 this.season.setLaunched(false);
                 this.plugin.runTaskAsync(task -> this.plugin.getDataHandler().saveBattlePassSeason(this.season));
-                this.battlePassMenu.flush();
+                this.flushBattlePassMenu();
             }
         }
         else if (this.season.isScheduled()) {
@@ -149,11 +155,11 @@ public class BattlePassManager extends AbstractManager<QuestsPlugin> {
                 BattlePassSeasonLaunchEvent event = new BattlePassSeasonLaunchEvent(this.season);
                 this.plugin.getPluginManager().callEvent(event);
 
-                Lang.BATTLE_PASS_SEASON_LAUNCHED.message().broadcast(replacer -> replacer.replace(this.season.replacePlaceholders()));
+                this.broadcastSeasonLaunched(this.season);
                 this.season.setLaunched(true);
                 this.plugin.runTaskAsync(task -> this.plugin.getDataHandler().saveBattlePassSeason(this.season));
                 this.plugin.questManager().ifPresent(QuestManager::updatePlayerQuests);
-                this.battlePassMenu.flush();
+                this.flushBattlePassMenu();
             }
         }
     }
@@ -176,7 +182,7 @@ public class BattlePassManager extends AbstractManager<QuestsPlugin> {
         this.loadSeason(newSeason); // Load it to the map.
         this.checkPremiums();
 
-        Lang.BATTLE_PASS_SEASON_LAUNCHED.message().broadcast(replacer -> replacer.replace(newSeason.replacePlaceholders()));
+        this.broadcastSeasonLaunched(newSeason);
     }
 
     public void cancelSeason(@NotNull CommandSender sender) {
@@ -191,7 +197,7 @@ public class BattlePassManager extends AbstractManager<QuestsPlugin> {
         this.plugin.runTaskAsync(task -> this.plugin.getDataHandler().removeBattlePassSeason(season));
         this.seasonMap.remove(season.getId());
         this.setSeason(null);
-        this.battlePassMenu.close();
+        this.closeBattlePassMenu();
         Lang.BATTLE_PASS_SEASON_CANCELLED.message().send(sender, replacer -> replacer.replace(season.replacePlaceholders()));
     }
 
@@ -257,6 +263,10 @@ public class BattlePassManager extends AbstractManager<QuestsPlugin> {
     }
 
     public void openBattlePass(@NotNull Player player) {
+        this.plugin.getFoliaScheduler().runEntity(player, () -> this.openBattlePassNow(player));
+    }
+
+    private void openBattlePassNow(@NotNull Player player) {
         if (this.season == null) {
             Lang.BATTLE_PASS_NO_ACTIVE_SEASON.message().send(player);
             return;
@@ -267,16 +277,24 @@ public class BattlePassManager extends AbstractManager<QuestsPlugin> {
     public void checkPremiums() {
         if (!BattlePassConfig.SETTINGS_PREMIUM_BY_PERMISSION.get()) return;
 
-        Players.getOnline().forEach(this::checkPremium);
+        Players.getOnline().forEach(player -> this.plugin.getFoliaScheduler().runEntity(player, () -> this.checkPremiumNow(player)));
     }
 
     public void checkPremium(@NotNull Player player) {
+        this.plugin.getFoliaScheduler().runEntity(player, () -> this.checkPremiumNow(player));
+    }
+
+    private void checkPremiumNow(@NotNull Player player) {
         if (!BattlePassConfig.SETTINGS_PREMIUM_BY_PERMISSION.get()) return;
 
-        this.setPremium(player, player.hasPermission(Perms.BATTLE_PASS_PREMIUM));
+        this.setPremiumNow(player, player.hasPermission(Perms.BATTLE_PASS_PREMIUM));
     }
 
     public void setPremium(@NotNull Player player, boolean flag) {
+        this.plugin.getFoliaScheduler().runEntity(player, () -> this.setPremiumNow(player, flag));
+    }
+
+    private void setPremiumNow(@NotNull Player player, boolean flag) {
         QuestUser user = this.plugin.getUserManager().getOrFetch(player);
         this.setPremium(user, flag);
     }
@@ -412,5 +430,31 @@ public class BattlePassManager extends AbstractManager<QuestsPlugin> {
         plugin.getPluginManager().callEvent(event);
 
         Lang.BATTLE_PASS_LEVEL_DOWN.message().send(player, replacer -> replacer.replace(data.replacePlaceholders()));
+    }
+
+    private void broadcastSeasonLaunched(@NotNull BattlePassSeason season) {
+        Players.getOnline().forEach(player -> this.plugin.getFoliaScheduler().runEntity(player, () -> {
+            Lang.BATTLE_PASS_SEASON_LAUNCHED.message().send(player, replacer -> replacer.replace(season.replacePlaceholders()));
+        }));
+    }
+
+    private void broadcastSeasonFinished(@NotNull BattlePassSeason season) {
+        Players.getOnline().forEach(player -> this.plugin.getFoliaScheduler().runEntity(player, () -> {
+            Lang.BATTLE_PASS_SEASON_FINISHED.message().send(player, replacer -> replacer.replace(season.replacePlaceholders()));
+        }));
+    }
+
+    private void flushBattlePassMenu() {
+        this.battlePassMenu.getViewers().forEach(viewer -> {
+            Player player = viewer.getPlayer();
+            this.plugin.getFoliaScheduler().runEntity(player, () -> this.battlePassMenu.flush(player));
+        });
+    }
+
+    private void closeBattlePassMenu() {
+        this.battlePassMenu.getViewers().forEach(viewer -> {
+            Player player = viewer.getPlayer();
+            this.plugin.getFoliaScheduler().runEntity(player, () -> this.battlePassMenu.close(player));
+        });
     }
 }

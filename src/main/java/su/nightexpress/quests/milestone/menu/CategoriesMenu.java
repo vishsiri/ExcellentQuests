@@ -66,7 +66,10 @@ public class CategoriesMenu extends NormalMenu<QuestsPlugin> implements ConfigBa
                 .toMenuItem()
                 .setPriority(Integer.MAX_VALUE)
                 .setSlots(slot)
-                .setHandler((viewer1, event) -> this.runNextTick(() -> this.manager.openMilestones(viewer1.getPlayer(), category)))
+                .setHandler((viewer1, event) -> {
+                    Player viewerPlayer = viewer1.getPlayer();
+                    this.plugin.getFoliaScheduler().runEntityNextTick(viewerPlayer, () -> this.manager.openMilestones(viewerPlayer, category));
+                })
                 .build()
             );
         }

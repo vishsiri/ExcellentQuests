@@ -35,7 +35,7 @@ public class CraftingTaskListener extends TaskListener<ItemStack, AdapterFamily<
 
         if (event.isShiftClick()) {
             int has = Players.countItem(player, craftedItem);
-            this.plugin.runTask(() -> {
+            this.plugin.getFoliaScheduler().runEntityNextTick(player, () -> {
                 int now = Players.countItem(player, craftedItem);
                 int crafted = now - has;
                 //int craftedUnits = crafted / unitSize;

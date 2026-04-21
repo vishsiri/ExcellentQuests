@@ -1,5 +1,6 @@
 package su.nightexpress.quests.quest;
 
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -39,6 +40,7 @@ public class QuestManager extends AbstractManager<QuestsPlugin> {
     private final String dirPath;
 
     private QuestsMenu questsMenu;
+    private ScheduledTask questsUpdateTask;
 
     public QuestManager(@NotNull QuestsPlugin plugin) {
         super(plugin);
@@ -52,7 +54,7 @@ public class QuestManager extends AbstractManager<QuestsPlugin> {
         this.loadUI();
 
         this.addListener(new QuestGenericListener(this.plugin, this));
-        this.addAsyncTask(this::updatePlayerQuests, 1);
+        this.questsUpdateTask = this.plugin.getFoliaScheduler().runGlobalTimer(this::updatePlayerQuests, 20L, 20L);
 
         QuestsCommands.load(this.plugin, this);
     }
@@ -60,6 +62,10 @@ public class QuestManager extends AbstractManager<QuestsPlugin> {
     @Override
     protected void onShutdown() {
         this.questById.clear();
+        if (this.questsUpdateTask != null) {
+            this.plugin.getFoliaScheduler().cancel(this.questsUpdateTask);
+            this.questsUpdateTask = null;
+        }
 
         QuestsCommands.shutdown();
     }
@@ -115,6 +121,10 @@ public class QuestManager extends AbstractManager<QuestsPlugin> {
     }
 
     public void openQuests(@NotNull Player player) {
+        this.plugin.getFoliaScheduler().runEntity(player, () -> this.openQuestsNow(player));
+    }
+
+    private void openQuestsNow(@NotNull Player player) {
         if (!this.isQuestsAvailable()) {
             Lang.QUESTS_LOCKED.message().send(player);
             return;
@@ -123,13 +133,17 @@ public class QuestManager extends AbstractManager<QuestsPlugin> {
     }
 
     public void refreshQuests(@NotNull Player player) {
+        this.plugin.getFoliaScheduler().runEntity(player, () -> this.refreshQuestsNow(player));
+    }
+
+    private void refreshQuestsNow(@NotNull Player player) {
         QuestUser user = this.plugin.getUserManager().getOrFetch(player);
         user.setNewQuestsDate(0L);
         this.updatePlayerQuests(player);
     }
 
     public void updatePlayerQuests() {
-        Players.getOnline().forEach(this::updatePlayerQuests);
+        Players.getOnline().forEach(player -> this.plugin.getFoliaScheduler().runEntity(player, () -> this.updatePlayerQuests(player)));
     }
 
     public void updatePlayerQuests(@NotNull Player player) {
@@ -187,7 +201,7 @@ public class QuestManager extends AbstractManager<QuestsPlugin> {
         user.setNewQuestsDate(nextQuestsDate);
 
         if (this.questsMenu.isViewer(player)) {
-            this.plugin.runTask(() -> this.questsMenu.flush(player)); // Back to the main thread for GUI update.
+            this.plugin.getFoliaScheduler().runEntity(player, () -> this.questsMenu.flush(player));
         }
 
         this.plugin.getUserManager().save(user);
@@ -224,7 +238,7 @@ public class QuestManager extends AbstractManager<QuestsPlugin> {
                 int units = questData.countUnitsWorth();
                 int xpReward = questData.getXPReward();
 
-                rewards.forEach(reward -> reward.runCommands(player, units, 0, scale));
+                rewards.forEach(reward -> reward.runCommands(this.plugin, player, units, 0, scale));
 
                 (hasRewards ? Lang.QUESTS_QUEST_COMPLETED_XP_REWARDS : Lang.QUESTS_QUEST_COMPLETED_XP_ONLY).message().send(player, replacer -> replacer
                     .replace(quest.replacePlaceholders())

@@ -76,7 +76,7 @@ public class TaskGlobalListener extends AbstractListener<QuestsPlugin> {
     }
 
     private void modifyStandNextTick(@NotNull Workstation workstation, @NotNull Consumer<TileState> consumer) {
-        this.plugin.runTask(() -> {
+        this.plugin.getFoliaScheduler().runRegionNextTick(workstation.getBackend().getLocation(), () -> {
             if (!(workstation.getBackend().getLocation().getBlock().getState() instanceof TileState tickedStation)) return;
 
             consumer.accept(tickedStation);

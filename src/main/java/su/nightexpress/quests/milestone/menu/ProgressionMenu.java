@@ -88,10 +88,10 @@ public class ProgressionMenu extends LinkedMenu<QuestsPlugin, Milestone> impleme
         Player player = viewer.getPlayer();
         MilestoneCategory category = this.manager.getCategoryById(this.getLink(player).getCategory());
         if (category == null) {
-            this.runNextTick(player::closeInventory);
+            this.plugin.getFoliaScheduler().runEntityNextTick(player, player::closeInventory);
             return;
         }
-        this.runNextTick(() -> this.manager.openMilestones(player, category));
+        this.plugin.getFoliaScheduler().runEntityNextTick(player, () -> this.manager.openMilestones(player, category));
     }
 
     @Override

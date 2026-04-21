@@ -82,7 +82,7 @@ public class MilestonesMenu extends LinkedMenu<QuestsPlugin, MilestoneCategory> 
                     );
             })
             .setItemClick(milestone -> (viewer1, event) -> {
-                this.runNextTick(() -> this.manager.openProgression(player, milestone));
+                this.plugin.getFoliaScheduler().runEntityNextTick(player, () -> this.manager.openProgression(player, milestone));
             })
             .build();
     }
@@ -98,7 +98,8 @@ public class MilestonesMenu extends LinkedMenu<QuestsPlugin, MilestoneCategory> 
     }
 
     private void handleReturn(@NotNull MenuViewer viewer, @NotNull InventoryClickEvent event) {
-        this.runNextTick(() -> this.manager.openCategories(viewer.getPlayer()));
+        Player player = viewer.getPlayer();
+        this.plugin.getFoliaScheduler().runEntityNextTick(player, () -> this.manager.openCategories(player));
     }
 
     @Override

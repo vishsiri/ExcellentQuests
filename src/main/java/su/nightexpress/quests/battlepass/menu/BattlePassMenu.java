@@ -203,12 +203,12 @@ public class BattlePassMenu extends LinkedMenu<QuestsPlugin, BattlePassSeason> i
                             if (type == BattlePassType.PREMIUM && !data.isPremium()) return;
 
                             rewards.forEach(reward -> {
-                                reward.runCommands(player, 0, level, 1D);
+                                reward.runCommands(this.plugin, player, 0, level, 1D);
                                 data.setRewardClaimed(type, level);
                             });
                             this.plugin.getUserManager().save(user);
 
-                            this.runNextTick(() -> this.flush(viewer));
+                            this.plugin.getFoliaScheduler().runEntityNextTick(player, () -> this.flush(viewer));
                         })
                         .build()
                     );
@@ -228,7 +228,8 @@ public class BattlePassMenu extends LinkedMenu<QuestsPlugin, BattlePassSeason> i
     }
 
     private void handleQuests(@NotNull MenuViewer viewer, @NotNull InventoryClickEvent event) {
-        this.runNextTick(() -> this.plugin.questManager().ifPresent(questManager -> questManager.openQuests(viewer.getPlayer())));
+        Player player = viewer.getPlayer();
+        this.plugin.getFoliaScheduler().runEntityNextTick(player, () -> this.plugin.questManager().ifPresent(questManager -> questManager.openQuests(player)));
     }
 
     @Override

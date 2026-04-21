@@ -1,5 +1,6 @@
 package su.nightexpress.quests;
 
+import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import su.nightexpress.nightcore.NightPlugin;
@@ -18,7 +19,9 @@ import su.nightexpress.quests.quest.QuestManager;
 import su.nightexpress.quests.registry.Registries;
 import su.nightexpress.quests.task.TaskTypeRegistry;
 import su.nightexpress.quests.user.UserManager;
+import su.nightexpress.quests.util.FoliaScheduler;
 
+import java.util.function.Consumer;
 import java.util.Optional;
 
 public class QuestsPlugin extends NightPlugin {
@@ -31,6 +34,7 @@ public class QuestsPlugin extends NightPlugin {
     private BattlePassManager battlePassManager;
     private MilestoneManager  milestoneManager;
     private QuestManager      questManager;
+    private FoliaScheduler    foliaScheduler;
 
     @Override
     @NotNull
@@ -55,6 +59,7 @@ public class QuestsPlugin extends NightPlugin {
         super.onStartup();
         QuestsAPI.load(this);
 
+        this.foliaScheduler = new FoliaScheduler(this);
         this.taskTypeRegistry = new TaskTypeRegistry();
     }
 
@@ -103,6 +108,7 @@ public class QuestsPlugin extends NightPlugin {
         if (this.dataHandler != null) this.dataHandler.shutdown();
 
         Registries.shutdown();
+        this.foliaScheduler.cancelAll();
         this.taskTypeRegistry.clear();
     }
 
@@ -115,6 +121,46 @@ public class QuestsPlugin extends NightPlugin {
 
     private void loadCommands() {
         this.rootCommand = NightCommand.forPlugin(this, builder -> BaseCommands.load(this, builder));
+    }
+
+    @Override
+    public void runTask(@NotNull Runnable runnable) {
+        this.foliaScheduler.runGlobal(runnable);
+    }
+
+    @Override
+    public void runTask(@NotNull Consumer<BukkitTask> consumer) {
+        this.foliaScheduler.runGlobal(() -> consumer.accept(null));
+    }
+
+    @Override
+    public void runTaskAsync(@NotNull Consumer<BukkitTask> consumer) {
+        this.foliaScheduler.runAsync(() -> consumer.accept(null));
+    }
+
+    @Override
+    public void runTaskLater(@NotNull Consumer<BukkitTask> consumer, long delay) {
+        this.foliaScheduler.runGlobalLater(() -> consumer.accept(null), delay);
+    }
+
+    @Override
+    public void runTaskLaterAsync(@NotNull Consumer<BukkitTask> consumer, long delay) {
+        this.foliaScheduler.runAsyncLater(() -> consumer.accept(null), delay);
+    }
+
+    @Override
+    public void runTaskTimer(@NotNull Consumer<BukkitTask> consumer, long delay, long interval) {
+        this.foliaScheduler.runGlobalTimer(() -> consumer.accept(null), delay, interval);
+    }
+
+    @Override
+    public void runTaskTimerAsync(@NotNull Consumer<BukkitTask> consumer, long delay, long interval) {
+        this.foliaScheduler.runAsyncTimer(() -> consumer.accept(null), delay, interval);
+    }
+
+    @NotNull
+    public FoliaScheduler getFoliaScheduler() {
+        return this.foliaScheduler;
     }
 
     @NotNull

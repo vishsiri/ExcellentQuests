@@ -60,8 +60,8 @@ public class MilestoneManager extends AbstractManager<QuestsPlugin> {
         this.addListener(new MilestoneGenericListener(this.plugin, this));
 
         // Add new milestones for online players after the config reload.
-        this.plugin.runTaskAsync(task -> {
-            Players.getOnline().forEach(this::updateMilestones);
+        this.plugin.runTask(task -> {
+            Players.getOnline().forEach(player -> this.plugin.getFoliaScheduler().runEntity(player, () -> this.updateMilestones(player)));
         });
     }
 
@@ -132,14 +132,26 @@ public class MilestoneManager extends AbstractManager<QuestsPlugin> {
     }
 
     public void openCategories(@NotNull Player player) {
+        this.plugin.getFoliaScheduler().runEntity(player, () -> this.openCategoriesNow(player));
+    }
+
+    private void openCategoriesNow(@NotNull Player player) {
         this.categoriesMenu.open(player);
     }
 
     public void openMilestones(@NotNull Player player, @NotNull MilestoneCategory category) {
+        this.plugin.getFoliaScheduler().runEntity(player, () -> this.openMilestonesNow(player, category));
+    }
+
+    private void openMilestonesNow(@NotNull Player player, @NotNull MilestoneCategory category) {
         this.milestonesMenu.open(player, category);
     }
 
     public void openProgression(@NotNull Player player, @NotNull Milestone milestone) {
+        this.plugin.getFoliaScheduler().runEntity(player, () -> this.openProgressionNow(player, milestone));
+    }
+
+    private void openProgressionNow(@NotNull Player player, @NotNull Milestone milestone) {
         this.progressionMenu.open(player, milestone);
     }
 
@@ -184,7 +196,7 @@ public class MilestoneManager extends AbstractManager<QuestsPlugin> {
                 List<Reward> rewards = this.plugin.getRewardManager().getMilestoneRewards(milestone);
                 int units = data.countTotalProgress(milestone);
 
-                rewards.forEach(milestoneReward -> milestoneReward.runCommands(player, units, level, 1D));
+                rewards.forEach(milestoneReward -> milestoneReward.runCommands(this.plugin, player, units, level, 1D));
 
                 Lang.MILESTONES_MILESTONE_COMPLETED.message().send(player, replacer -> replacer
                     .replace(milestone.replacePlaceholders())

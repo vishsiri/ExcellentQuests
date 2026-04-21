@@ -114,7 +114,7 @@ public class QuestsMenu extends NormalMenu<QuestsPlugin> implements ConfigBased 
                     questData.setActive(true);
                     questData.setExpireDate(autoCompletionTime ? user.getNewQuestsDate() : TimeUtil.createFutureTimestamp(quest.getCompletionTime()));
 
-                    this.runNextTick(() -> this.flush(viewer));
+                    this.plugin.getFoliaScheduler().runEntityNextTick(player, () -> this.flush(viewer));
                     Lang.QUESTS_QUEST_ACCEPTED.message().send(player, replacer -> replacer.replace(quest.replacePlaceholders()));
                 })
                 .build());
